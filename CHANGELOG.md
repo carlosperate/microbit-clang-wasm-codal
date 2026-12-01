@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.305.0-alpha.7 - Unreleased
+## 0.305.0-alpha.7 - 2026/12/01
 
 - The prebuilt CODAL libraries rename their sources `/codal/libraries/...` in their debug
   information, instead of the folder CI built them in.
