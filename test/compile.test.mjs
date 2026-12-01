@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 
 import { createSession, sysroot } from 'microbit-clang-wasm';
 
-import { compile, manifest, sourcePrefixes } from '../lib/node.js';
+import { compile, manifest, source, sourcePrefixes } from '../lib/node.js';
 
 // The same program the extension's Create Project writes, so what the tests build is what a user gets.
 const PROGRAM = `#include "MicroBit.h"
@@ -282,17 +282,23 @@ test('the debug information names sources under the prefixes given, CODAL prebui
     const [, at] = (await inspect(['llvm-symbolizer', `--obj=${ELF}`, `0x${line.split(' ')[0]}`], elf)).split('\n');
     return at.replace(/:\d+:\d+$/, '');
   };
-  const used = new Set();
   for (const files of [{ 'main.cpp': PROGRAM }, { 'main.cpp': PROGRAM, 'codal.json': BLE }]) {
     const { ok, output, elf } = await compile(files, { optimisation: '-O0' });
     assert.equal(ok, true, output);
     assert.equal(await sourceOf(elf, 'main'), `${project}main.cpp`);
-    const init = await sourceOf(elf, 'codal::MicroBit::init()');
-    const prefix = codal.find((candidate) => init.startsWith(candidate));
-    assert.equal(init.slice(prefix?.length), 'codal-microbit-v2/model/MicroBit.cpp', init);
-    used.add(prefix);
+    assert.equal(await sourceOf(elf, 'codal::MicroBit::init()'), `${codal}codal-microbit-v2/model/MicroBit.cpp`);
+    // Its first line is a codal-core header's, which the native build reaches through `./inc`.
+    const header = await sourceOf(elf, 'codal::NRFLowLevelTimer::setCompare(unsigned char, unsigned int)');
+    assert.equal(header, `${codal}codal-core/inc/driver-models/LowLevelTimer.h`);
   }
-  assert.equal(used.size, 2, 'the prebuilt archives and CODAL compiled here name CODAL differently');
+});
+
+test('source() hands back a CODAL source by its debug name, and nothing outside CODAL\'s prefix', async () => {
+  const { codal } = await sourcePrefixes();
+  const text = new TextDecoder().decode(await source(`${codal}codal-microbit-v2/model/MicroBit.cpp`));
+  assert.match(text, /MicroBit::init/);
+  await assert.rejects(source(`${codal}nothing.cpp`), /CODAL has no source/);
+  await assert.rejects(source('/build/libcodal-core.a'), /CODAL has no source/);
 });
 
 test('declares the toolchain and CODAL versions it was built with', async () => {

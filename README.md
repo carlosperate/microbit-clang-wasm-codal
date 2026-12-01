@@ -38,8 +38,8 @@ once they all compiled.
 file, line, column, message, the warning option, the notes and the include chain. Your files are
 named as you named them, the linker's references included; CODAL's own headers appear as
 `codal/...` and the C and C++ libraries as `/usr/...`. A linker note pointing into CODAL's prebuilt
-libraries, such as where a symbol you also defined lives, names the path they were built at, which
-exists on no machine you have. Each of `steps` carries its own output read the same way, summary
+libraries, such as where a symbol you also defined lives, names the file under
+`/codal/libraries/`, its path in the package's payload. Each of `steps` carries its own output read the same way, summary
 lines included, so joining their `text` gives that step's `stderr` back.
 
 **Key order is link order.** The objects are numbered in the order the sources arrive and linked in
@@ -119,12 +119,14 @@ import { sourcePrefixes } from 'microbit-clang-wasm-codal';
 const { project, codal } = await sourcePrefixes();
 ```
 
-After `project` (`/project/source/`) comes your file's name as you gave it. `codal` lists two
-prefixes: `/codal/libraries/` for CODAL's headers and for CODAL compiled for your `codal.json`,
-and the folder CI's native build ran in for the prebuilt libraries. After either comes the file's
-path under `codal/libraries/` in `codal/payload.tar`, such as
-`codal-microbit-v2/model/MicroBit.cpp`. GDB
-may print a path with the root doubled, as `//project/source/main.cpp`.
+After `project` (`/project/source/`) comes your file's name as you gave it. After `codal`
+(`/codal/libraries/`) comes the file's path under `codal/libraries/` in `codal/payload.tar`, such
+as `codal-microbit-v2/model/MicroBit.cpp`, whether CODAL is prebuilt or compiled for your
+`codal.json`. GDB may print a path with the root doubled, as `//project/source/main.cpp`.
+
+`source(path)` gives one of those CODAL files by the name the debug information gives it, for a
+debugger to show: `await source('/codal/libraries/codal-microbit-v2/model/MicroBit.cpp')`. A name
+not under `codal` is refused.
 
 ## Loading it
 
@@ -188,8 +190,17 @@ filesystem rather than written by hand: the compile for your files, CODAL's own 
 archives, the link and the hex. Before that, CI builds the same checkout with the settings in
 `test/configs/` for the tests below, each from clean.
 
+The native build also gets the debug prefix maps of `tools/prefix-maps.mjs`, so the prebuilt
+libraries name CODAL's sources `/codal/libraries/...` as CODAL compiled here does, not by the
+folder the build ran in. They change debug information only, and the generator leaves them out of
+the recipe and refuses a build without them. CMake reads them only when it first configures, so
+the build folder starts empty.
+
 ```sh
-node tools/configure-harness.mjs <harness checkout>    # then build it with CODAL_TOOLCHAIN=CLANG
+node tools/configure-harness.mjs <harness checkout>
+maps="$(node tools/prefix-maps.mjs <harness checkout>)"
+export CFLAGS="$maps" CXXFLAGS="$maps" ASMFLAGS="$maps"
+# then, in the harness: rm -rf build && CODAL_TOOLCHAIN=CLANG python build.py --clean
 node tools/generate.mjs --samples <harness checkout> --out .
 npm test
 ```
@@ -223,7 +234,7 @@ the build harness, `codalJson` the keys written over its `codal.json` — and re
 `npm test` compiles a program, checks the hex, and checks that errors in the program, in CODAL's
 headers because of it, and at the link are read into diagnostics naming the caller's files; that
 the ELF comes back, an `-O0` build keeps a function `-O2` inlines away, and its debug information
-names sources under `sourcePrefixes()`; that a
+names sources under `sourcePrefixes()`, CODAL by one name whether prebuilt or not; that a
 `codal.json` with other settings compiles CODAL once and is then reused; the header rule and
 every refusal; and what `complete` lists, which macros among it, and that a build running beside it
 gives the same hex. It needs nothing installed.

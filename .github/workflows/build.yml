@@ -58,6 +58,12 @@ jobs:
       - name: Point the harness at the pinned CODAL
         run: node tools/configure-harness.mjs samples
 
+      # So the prebuilt archives name CODAL's sources as CODAL compiled by the package does.
+      - name: Map the harness's folder out of the debug information
+        run: |
+          maps="$(node tools/prefix-maps.mjs samples)"
+          { echo "CFLAGS=$maps"; echo "CXXFLAGS=$maps"; echo "ASMFLAGS=$maps"; } >> "$GITHUB_ENV"
+
       - name: Install ninja
         run: python -m pip install ninja
 

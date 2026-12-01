@@ -14,6 +14,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { packTar } from '../lib/tar.js';
+import { prefixMaps, roots } from './prefix-maps.mjs';
 import { tokenise } from './tokenise.mjs';
 
 const { values: args } = parseArgs({
@@ -28,15 +29,8 @@ if (!args.samples || !args.out) throw new Error('usage: generate.mjs --samples <
 const SAMPLES = path.resolve(args.samples);
 const OUT = path.resolve(args.out);
 
-// Ninja recorded the tree under the path it was configured with, which on macOS is the /tmp form of
-// a /private/tmp path. Both spellings have to be rewritten, longest first so the specific one wins.
-const sourceAliases = [
-  ...new Set([
-    SAMPLES,
-    SAMPLES.replace(/^\/private\/tmp\//, '/tmp/'),
-    SAMPLES.startsWith('/tmp/') ? `/private${SAMPLES}` : SAMPLES,
-  ]),
-].sort((a, b) => b.length - a.length);
+// Every spelling ninja may have recorded the tree under, longest first so the specific one wins.
+const sourceAliases = roots(SAMPLES).sort((a, b) => b.length - a.length);
 
 // Dependency files and colour are host build concerns; the sysroot becomes a token the runner fills
 // in with wherever the toolchain mounts its libraries.
@@ -66,9 +60,12 @@ if (appCompiles.length === 0) throw new Error('no application compile found; was
 if (codalCompiles.length + appCompiles.length !== steps.filter((step) => step.kind === 'compile').length) {
   throw new Error('a compile is neither CODAL\'s nor the application\'s');
 }
-// The prebuilt archives' debug information names CODAL's sources by the path this build gave them.
 const builtAt = sourceAliases.find((alias) => codalCompiles.every(({ native }) => native.startsWith(`${alias}/`)));
 if (builtAt === undefined) throw new Error('CODAL\'s sources were not all compiled by their path in the harness');
+// Without the maps the prebuilt archives name CODAL by this harness's folder, which no debugger has.
+const required = prefixMaps(builtAt);
+const unmapped = codalCompiles.find(({ maps }) => required.some((map) => !maps.includes(map)));
+if (unmapped) throw new Error(`${unmapped.input} was compiled without the flags of tools/prefix-maps.mjs in CFLAGS, CXXFLAGS and ASMFLAGS`);
 if (links.length !== 1) throw new Error(`expected exactly one link step, found ${links.length}`);
 if (objcopies.length !== 1) throw new Error(`expected exactly one objcopy step, found ${objcopies.length}`);
 
@@ -132,7 +129,6 @@ if (claimed !== codal.version) {
 }
 // The one target a caller's codal.json may name, since it is the CODAL in the payload.
 codal.target = packageJson.codal.codalJson.target;
-codal.builtAt = builtAt;
 
 const manifest = {
   schema: 2,
@@ -179,10 +175,16 @@ function normalise(argv) {
   if (tool === 'llvm-size') return null; // informational, not part of producing the hex
 
   const args = [];
+  const maps = [];
   for (let i = 1; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '') continue; // CMake leaves empty tokens where a variable expanded to nothing
     if (DROP_FLAGS.has(arg)) continue;
+    // The native tree's own names; the payload already names CODAL as they map it.
+    if (arg.startsWith('-fdebug-prefix-map=')) {
+      maps.push(arg);
+      continue;
+    }
     if (DROP_FLAGS_WITH_VALUE.has(arg)) {
       i++;
       continue;
@@ -214,7 +216,7 @@ function normalise(argv) {
     const target = args[args.length - 1];
     return { kind, tool, args: [...args.slice(0, -1), '-'], stdoutTo: path.basename(target) };
   }
-  if (kind === 'compile') return { kind, tool, args, output, input: args[args.indexOf('-c') + 1], native: argv[argv.indexOf('-c') + 1] };
+  if (kind === 'compile') return { kind, tool, args, output, input: args[args.indexOf('-c') + 1], native: argv[argv.indexOf('-c') + 1], maps };
   return { kind, tool, args, output };
 }
 

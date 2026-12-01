@@ -106,8 +106,6 @@ export type Manifest = {
         libraries: { name: string, url: string | null, commit: string | null }[];
         /** The one `target` a codal.json may name: the CODAL in this package. */
         target: { name: string, url: string, branch: string, type: string };
-        /** Where the native build that made the prebuilt archives had its harness. */
-        builtAt: string;
     };
     toolchain: {
         package: string;
@@ -123,9 +121,9 @@ export type Manifest = {
 export type SourcePrefixes = {
     /** The caller's files: the rest of a path is the file's name as given to `compile()`. */
     project: string;
-    /** CODAL's, compiled here or prebuilt: the rest of a path is the file's under the payload's
+    /** CODAL's, prebuilt or compiled here: the rest of a path is the file's under the payload's
       * `codal/libraries/`. */
-    codal: string[];
+    codal: string;
 };
 
 export type Codal = {
@@ -133,6 +131,9 @@ export type Codal = {
     complete: Complete;
     manifest: () => Promise<Manifest>;
     sourcePrefixes: () => Promise<SourcePrefixes>;
+    /** One of CODAL's sources by the name the debug information gives it, under
+      * `sourcePrefixes().codal`, as a copy of its own. */
+    source: (path: string) => Promise<Uint8Array>;
 };
 
 /** `loadAsset` is given a package-relative path, such as `codal/payload.tar`. */

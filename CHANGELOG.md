@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.305.0-alpha.7 - Unreleased
+
+- The prebuilt CODAL libraries rename their sources `/codal/libraries/...` in their debug
+  information, instead of the folder CI built them in.
+  This is so that a debugger session can find each CODAL file by that within that.
+- `sourcePrefixes()` returns `codal` as that one prefix, a string instead of a list.
+- Added `source(path)`, one of CODAL's files from the payload, for a debugger to show.
+- The manifest drops `codal.builtAt`.
+
 ## 0.305.0-alpha.6 - 2026/11/19
 
 - `compile()` also returns `elf`: the linked program the hex was made from, with its debug

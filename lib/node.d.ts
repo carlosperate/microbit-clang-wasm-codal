@@ -10,3 +10,5 @@ export const complete: Complete;
 export function manifest(): Promise<Manifest>;
 
 export function sourcePrefixes(): Promise<SourcePrefixes>;
+
+export function source(path: string): Promise<Uint8Array>;
